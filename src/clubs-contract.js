@@ -44,9 +44,19 @@ function issue(m,nomClub){
  const a=nous==='d'?m.score_domicile:m.score_exterieur,b=nous==='d'?m.score_exterieur:m.score_domicile;
  return a>b?'Victoire':a<b?'Défaite':'Nul';
 }
+// Résultat du point de vue de l’académie, SANS comparer les noms d’équipes (un nom peut se répéter dans une compétition).
+// Hors compétition : a_domicile suffit. En compétition : le serveur indique le côté de l’académie (cote « d » ou « e »).
+// Sans cote, aucun badge plutôt qu’un résultat faux.
+function issueMatch(m){
+ if(!m||m.statut!=='Terminé'||m.score_domicile===null||m.score_domicile===undefined)return null;
+ const nous=m.competition_id?(m.cote==='d'||m.cote==='e'?m.cote:null):(m.a_domicile?'d':'e');if(!nous)return null;
+ const a=nous==='d'?m.score_domicile:m.score_exterieur,b=nous==='d'?m.score_exterieur:m.score_domicile;
+ return a>b?'Victoire':a<b?'Défaite':'Nul';
+}
 function initiales(nom){return String(nom||'?').split(/\s+/).filter(w=>w&&!/^(de|du|des|la|le|les|et|d’|d')$/i.test(w)).slice(0,2).map(w=>w[0].toUpperCase()).join('')||'?';}
 function lienPartage(origine,slug){return String(origine||'').replace(/\/$/,'')+'/?academie='+encodeURIComponent(slug);}
 function messageWhatsapp(club,url){return 'Découvrez '+club.nom+' sur Koki Connect : '+url;}
+// Numéros à 9 chiffres : préfixe 221 (Sénégal) ajouté. Les autres numéros doivent être saisis avec l’indicatif complet.
 function lienWhatsapp(texte,numero){const n=String(numero||'').replace(/[^0-9]/g,'');return 'https://wa.me/'+(n?(n.length===9?'221'+n:n):'')+'?text='+encodeURIComponent(texte);}
 function messageInvitation(club,role,code){return 'Bonjour, vous êtes invité(e) à rejoindre '+club+' sur Koki Connect ('+(ROLES[role]||role)+'). Ouvrez Koki Connect › Sport › Académies › Mon espace académie, puis saisissez le code '+code+' (valable 72 heures, usage unique).';}
 // Saisie locale (datetime-local, heure du téléphone) → ISO UTC. Koki est en UTC+0.
@@ -58,7 +68,7 @@ function messageErreur(e){const m=String(e&&e.message||e||'');
  return m||'Une erreur est survenue. Réessayez.';}
 
 const api={TYPES,DISCIPLINES,STATUTS_CLUB,ROLES,STATUTS_MATCH,STATUTS_SEANCE,TYPES_COMPETITION,TYPES_POST,NOM_PUBLIC,MODES_CONSENTEMENT,MOTIFS_SIGNALEMENT,STATUT_EXPLIQUE,
- texte,telephoneValide,uuid,normaliserCode,codeValide,youtubeId,lienYoutube,scoreTexte,issue,initiales,lienPartage,messageWhatsapp,lienWhatsapp,messageInvitation,versIso,versSaisie,messageErreur,couleurValide:v=>couleurRe.test(v)};
+ texte,telephoneValide,uuid,normaliserCode,codeValide,youtubeId,lienYoutube,scoreTexte,issue,issueMatch,initiales,lienPartage,messageWhatsapp,lienWhatsapp,messageInvitation,versIso,versSaisie,messageErreur,couleurValide:v=>couleurRe.test(v)};
 // Toujours publié sur l'objet global : un bundler (Vite) peut définir `module` et l'ancien `else` laissait
 // KokiClubsContract indéfini dans l'administration (« undefined is not an object (evaluating 'K.TYPES') »).
 Object.freeze(api);root.KokiClubsContract=api;

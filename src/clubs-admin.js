@@ -3,6 +3,9 @@
 // Toutes les opérations passent par la RPC koki_sport (commandes admin_*) : la base exige la double
 // authentification (aal2) et le rôle (superadmin/manager pour les académies, superadmin/editor pour la modération).
 // L'administration ne voit JAMAIS les fiches des joueurs (données de mineurs) : aucune commande ne les expose.
+// Vocabulaire des droits (noms en base, à ne pas renommer) :
+//  - « commerce » = gestion des académies (validation, suspension, création pilote) → superadmin, manager ;
+//  - « content » = modération des publications et des signalements → superadmin, editor.
 import './clubs-contract.js';
 const K=globalThis.KokiClubsContract;
 
