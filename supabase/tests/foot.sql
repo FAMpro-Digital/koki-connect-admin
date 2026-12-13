@@ -276,7 +276,7 @@ set role :role_courant;
 set role service_role; select t.as_service();
 -- Date relative : le filtre « Sénégal » de l'accueil ne garde que 7 jours de résultats.
 select to_char((now() at time zone 'UTC')::date - 2 + time '16:00','YYYY-MM-DD"T"HH24:MI:SS"Z"') as d_f100 \gset
-select t.sync('importer','{"fournisseur":"api-football","operation":"test-verrou","matchs":[{"ref":"F100","competition_ref":"L1SN","domicile_ref":"T1","exterieur_ref":"T2","date_match":"'||:'d_f100'||'","statut":"En direct","minute":30,"score_domicile":1,"score_exterieur":0}],"evenements":[{"match_ref":"F100","cle":"F100|but|28|T2|Sarr","type":"but","periode":"mi_temps_1","minute":28,"equipe_ref":"T2","joueur":"Sarr"}]}') as r4 \gset
+select t.sync('importer',('{"fournisseur":"api-football","operation":"test-verrou","matchs":[{"ref":"F100","competition_ref":"L1SN","domicile_ref":"T1","exterieur_ref":"T2","date_match":"'||:'d_f100'||'","statut":"En direct","minute":30,"score_domicile":1,"score_exterieur":0}],"evenements":[{"match_ref":"F100","cle":"F100|but|28|T2|Sarr","type":"but","periode":"mi_temps_1","minute":28,"equipe_ref":"T2","joueur":"Sarr"}]}')::jsonb) as r4 \gset
 reset role;
 select current_user as role_courant \gset
 reset role;
@@ -292,7 +292,7 @@ set role authenticated; select t.as_user(:'editeur','aal2');
 select t.err(format($$select t.adm('deverrouiller','{"id":"%s","revision":%s}')$$,:'f100',t.rev(:'f100')),'Motif','déverrouillage sans motif refusé');
 select t.adm('deverrouiller',jsonb_build_object('id',:'f100','revision',t.rev(:'f100'),'motif','Fournisseur à jour'));
 set role service_role; select t.as_service();
-select t.sync('importer','{"fournisseur":"api-football","operation":"test-deverrou","matchs":[{"ref":"F100","competition_ref":"L1SN","domicile_ref":"T1","exterieur_ref":"T2","date_match":"'||:'d_f100'||'","statut":"Terminé","score_domicile":2,"score_exterieur":1}]}');
+select t.sync('importer',('{"fournisseur":"api-football","operation":"test-deverrou","matchs":[{"ref":"F100","competition_ref":"L1SN","domicile_ref":"T1","exterieur_ref":"T2","date_match":"'||:'d_f100'||'","statut":"Terminé","score_domicile":2,"score_exterieur":1}]}')::jsonb);
 reset role;
 select current_user as role_courant \gset
 reset role;
