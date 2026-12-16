@@ -122,7 +122,7 @@ export async function renderEquipes(main,ctx){
   field(f,x,'statut','Visibilité','text',['publié','brouillon'],e?.row.statut||'publié',true);
   field(f,x,'photo','Logo (10 Mo maximum, compression automatique)','file');
   const preview=n('section');f.append(preview);const previewFile=imagePreview(preview,e?.row.image_path,imageURL);
-  const submit=n('button','Enregistrer l’équipe');submit.type='submit';submit.className='primary';const selected=bindImageProcessing(x.photo,preview,previewFile,submit);f.append(submit,button('Annuler',refresh));
+  const submit=n('button','Enregistrer l’équipe');submit.type='submit';submit.className='primary';const selected=bindImageProcessing(x.photo,preview,previewFile,submit,{maximum:512,maxOutput:300*1024});f.append(submit,button('Annuler',refresh));
   f.onsubmit=async ev=>{ev.preventDefault();submit.disabled=true;try{
    await guard();const val=k=>x[k].value.trim();if(!val('titre'))throw Error('Nom de l’équipe requis.');
    const couleurs=[x.couleur1.value,x.couleur2.value];if(couleurs[0]===couleurs[1])couleurs.pop();

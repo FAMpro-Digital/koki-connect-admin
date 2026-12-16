@@ -30,12 +30,13 @@ export async function decodeImage(blob){
   try{await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Décodage impossible'));image.src=url;});return image;}finally{URL.revokeObjectURL(url);}
 }
 function encode(canvas,type,quality){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Compression impossible sur cet appareil.')),type,quality));}
-export async function processImage(file,onProgress=()=>{},runtime={decode:decodeImage,canvas:()=>document.createElement('canvas'),encode}){
+export async function processImage(file,onProgress=()=>{},runtime={decode:decodeImage,canvas:()=>document.createElement('canvas'),encode},options={}){
+  const {maximum=1920,maxOutput=MAX_OUTPUT}=options;
   onProgress(5,'Vérification du fichier');const type=await inspectImage(file);onProgress(15,'Décodage et orientation');
   let image;try{image=await runtime.decode(new Blob([file],{type}));}catch{throw Error(type==='image/heic'?'Cette photo HEIC/HEIF ne peut pas être décodée sur cet appareil. Exportez-la en JPEG ou choisissez une autre photo.':'Photo illisible ou endommagée. Choisissez une autre image.');}
   let canvas;
   try{
-    const size=fitDimensions(image.naturalWidth||image.width,image.naturalHeight||image.height);canvas=runtime.canvas();
+    const size=fitDimensions(image.naturalWidth||image.width,image.naturalHeight||image.height,maximum);canvas=runtime.canvas();
     let width=size.width,height=size.height;
     for(let step=0;step<7;step++){
       canvas.width=width;canvas.height=height;const context=canvas.getContext('2d');if(!context)throw Error('Traitement des images indisponible sur cet appareil.');
@@ -43,8 +44,8 @@ export async function processImage(file,onProgress=()=>{},runtime={decode:decode
       for(const quality of [.86,.76,.66,.56]){
         onProgress(Math.min(95,25+step*10+(1-quality)*20),'Compression automatique');
         const blob=await runtime.encode(canvas,type==='image/jpeg'||type==='image/heic'?'image/jpeg':'image/webp',quality);
-        if(blob.size<MAX_OUTPUT){
-          const outputType=await inspectImage(blob,MAX_OUTPUT);if(!['image/jpeg','image/png','image/webp'].includes(outputType))throw Error('Le format obtenu ne peut pas être téléversé.');
+        if(blob.size<maxOutput){
+          const outputType=await inspectImage(blob,maxOutput);if(!['image/jpeg','image/png','image/webp'].includes(outputType))throw Error('Le format obtenu ne peut pas être téléversé.');
           const output=new Blob([blob],{type:outputType});processed.add(output);onProgress(100,'Image prête à enregistrer');
           return {file:output,originalSize:file.size,finalSize:output.size,width,height,type:outputType};
         }
@@ -55,7 +56,7 @@ export async function processImage(file,onProgress=()=>{},runtime={decode:decode
   }finally{image.close?.();if(canvas){canvas.width=0;canvas.height=0;}}
 }
 export function isProcessedImage(file){return processed.has(file);}
-export function bindImageProcessing(input,host,preview,submit){
+export function bindImageProcessing(input,host,preview,submit,options={}){
   const status=document.createElement('p');status.setAttribute('role','status');const progress=document.createElement('progress');progress.max=100;progress.hidden=true;progress.setAttribute('aria-label','Traitement de la photo');host.append(progress,status);
   let generation=0,ready=null,busy=false,failed=false;
   input.accept='.jpg,.jpeg,.png,.webp,.heic,.heif,image/jpeg,image/png,image/webp,image/heic,image/heif';
@@ -63,7 +64,7 @@ export function bindImageProcessing(input,host,preview,submit){
     const id=++generation,file=input.files[0];ready=null;failed=false;busy=!!file;submit.disabled=busy;progress.hidden=!file;
     preview(null);status.textContent='';if(!file)return;
     try{
-      const result=await processImage(file,(value,label)=>{if(id===generation){progress.value=value;status.textContent=label;}});
+      const result=await processImage(file,(value,label)=>{if(id===generation){progress.value=value;status.textContent=label;}},undefined,options);
       if(id!==generation||!host.isConnected)return;ready=result.file;preview(ready);
       const weight=bytes=>bytes>=1024*1024?(bytes/1024/1024).toFixed(2)+' Mo':Math.ceil(bytes/1024)+' Ko';
       status.textContent=`Image prête : ${weight(result.originalSize)} → ${weight(result.finalSize)} · ${result.width} × ${result.height} pixels. Enregistrez pour la téléverser.`;
