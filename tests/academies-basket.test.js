@@ -41,7 +41,7 @@ test('basket : migration et parcours isolés',async()=>{
  insert into koki_sport.players values('${player}','${club}','${cat}','Test','Joueur');
  `);
  const rpc=async(name,command,input)=>{const r=await db.query('select public.'+name+'($1,$2::jsonb) as data',[command,JSON.stringify(input)]);return r.rows[0].data;};
- const basket=(cmd,data)=>rpc('koki_basket',cmd,data),ops=(cmd,data)=>rpc('koki_basket_ops',cmd,data);
+ const basket=(cmd,data)=>rpc('koki_basket',cmd,data),ops=(cmd,data)=>rpc('koki_academy_ops',cmd,data);
  const periods=[{home:20,away:18},{home:19,away:20},{home:15,away:15},{home:21,away:17}];
  const game={match_id:match,revision:0,periods,current_period:4,clock_seconds:0,possession:'unknown',forfeit:'',statut:'Terminé'};
  await basket('game_save',game);
@@ -60,8 +60,17 @@ test('basket : migration et parcours isolés',async()=>{
  assert.equal(pub.leaders.length,0);
  await db.exec(`insert into koki_sport.player_consents values('${player}','actif',true,'initiales')`);
  const visible=await basket('public',{club_id:club});assert.equal(visible.leaders[0].points,13);
+ const football='00000000-0000-0000-0000-000000000008',fp='00000000-0000-0000-0000-000000000009';
+ await db.exec(`insert into koki_sport.clubs values('${football}','Actif','Football');
+ insert into koki_sport.players values('${fp}','${football}',null,'Foot','Joueur')`);
+ const dueBase={club_id:football,kind:'dues'};
+ const due=await ops('save',{...dueBase,player_id:fp,data:{period:'2026-12',amount:5000,paid:2000,date:'2026-12-31'}});
+ assert.equal((await ops('list',dueBase))[0].data.paid,2000);
+ await assert.rejects(ops('save',{...dueBase,player_id:fp,data:{period:'2026-12',amount:5000,paid:0,date:'2026-12-31'}}),/déjà créée/);
+ await assert.rejects(ops('save',{...dueBase,player_id:fp,data:{period:'2027-01',amount:5000,paid:6000,date:'2027-01-31'}}),/supérieur/);
+ await ops('delete',{...dueBase,id:due.id,revision:due.revision});
  const base={club_id:club,kind:'finance'};
- const entry=await ops('save',{...base,data:{label:'Cotisation',type:'cotisation',amount:5000,date:'2026-12-20',status:'payé'}});
+ const entry=await ops('save',{...base,data:{label:'Cotisation',type:'recette',amount:5000,date:'2026-12-20',status:'payé'}});
  assert.equal((await ops('list',base)).length,1);
  await ops('delete',{...base,id:entry.id,revision:entry.revision});
  await db.exec("select set_config('test.permission','deny',false)");
