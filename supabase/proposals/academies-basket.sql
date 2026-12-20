@@ -255,54 +255,62 @@ begin
  raise exception 'Commande inconnue';
 end $$;
 -- Gestion interne : aucune donnée financière ou de disponibilité dans la vitrine publique.
-create table koki_sport.basket_records (
+create table koki_sport.academy_records (
  id uuid primary key default gen_random_uuid(),
  club_id uuid not null references koki_sport.clubs(id) on delete cascade,
  categorie_id uuid references koki_sport.categories(id) on delete cascade,
  player_id uuid references koki_sport.players(id) on delete cascade,
- kind text not null check(kind in ('finance','inventory','availability')),
+ kind text not null check(kind in ('finance','dues','inventory','availability')),
  data jsonb not null check(jsonb_typeof(data)='object'),
  revision integer not null default 1,
  updated_at timestamptz not null default now()
 );
-create index on koki_sport.basket_records(club_id,kind,categorie_id);
-alter table koki_sport.basket_records enable row level security;
-revoke all on koki_sport.basket_records from public,anon,authenticated;
-create function public.koki_basket_ops(command text,input jsonb default '{}'::jsonb)
+create index on koki_sport.academy_records(club_id,kind,categorie_id);
+create unique index on koki_sport.academy_records(club_id,player_id,(data->>'period')) where kind='dues';
+alter table koki_sport.academy_records enable row level security;
+revoke all on koki_sport.academy_records from public,anon,authenticated;
+create function public.koki_academy_ops(command text,input jsonb default '{}'::jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare club uuid; cat uuid; player uuid; rid uuid; v_kind text; v jsonb; rec koki_sport.basket_records;
+declare club uuid; cat uuid; player uuid; rid uuid; v_kind text; v jsonb; rec koki_sport.academy_records;
 begin
  perform koki_sport.actor();
  if input is null or jsonb_typeof(input)<>'object' or octet_length(input::text)>8192 then raise exception 'Requête invalide'; end if;
  perform koki_sport.keys(input,'{club_id,categorie_id,player_id,id,kind,data,revision}');
  club:=koki_sport.u(input,'club_id'); cat:=koki_sport.u(input,'categorie_id',false);
  player:=koki_sport.u(input,'player_id',false); rid:=koki_sport.u(input,'id',false); v_kind:=input->>'kind';
- if v_kind is null or v_kind not in ('finance','inventory','availability') or not exists(select 1 from koki_sport.clubs where id=club and discipline='Basket-ball') then perform koki_sport.deny(); end if;
+ if v_kind is null or v_kind not in ('finance','dues','inventory','availability') or not exists(select 1 from koki_sport.clubs where id=club and discipline in ('Football','Basket-ball')) then perform koki_sport.deny(); end if;
  if cat is not null and not exists(select 1 from koki_sport.categories where id=cat and club_id=club) then perform koki_sport.deny(); end if;
  if v_kind='availability' then
   if cat is null then perform koki_sport.deny(); end if;
   perform koki_sport.require(club,'sport',cat);
  else
-  if cat is not null or player is not null then raise exception 'Portée invalide'; end if;
+  if cat is not null or (player is not null and v_kind<>'dues') then raise exception 'Portée invalide'; end if;
   perform koki_sport.require(club,'manage');
  end if;
  if command='list' then
-  return coalesce((select jsonb_agg(to_jsonb(r) order by r.updated_at desc) from koki_sport.basket_records r
+  return coalesce((select jsonb_agg(to_jsonb(r) order by r.updated_at desc) from koki_sport.academy_records r
     where r.club_id=club and r.kind=v_kind and r.categorie_id is not distinct from cat),'[]'::jsonb);
  end if;
  if rid is not null then
-  select * into rec from koki_sport.basket_records where id=rid and club_id=club and kind=v_kind and categorie_id is not distinct from cat for update;
+  select * into rec from koki_sport.academy_records where id=rid and club_id=club and kind=v_kind and categorie_id is not distinct from cat for update;
   if rec.id is null then perform koki_sport.deny(); end if;
   if koki_sport.basket_int(input,'revision',2147483647)<>rec.revision then raise exception 'Fiche modifiée ailleurs. Rechargez la page.'; end if;
  end if;
  if command='delete' then
   if rid is null then raise exception 'Identifiant manquant'; end if;
-  delete from koki_sport.basket_records where id=rid; return jsonb_build_object('ok',true);
+  delete from koki_sport.academy_records where id=rid; return jsonb_build_object('ok',true);
  elsif command<>'save' then raise exception 'Commande inconnue'; end if;
  v:=input->'data'; if jsonb_typeof(v) is distinct from 'object' then raise exception 'Fiche invalide'; end if;
- if v_kind='finance' then
+ if v_kind='dues' then
+  perform koki_sport.keys(v,'{period,amount,paid,date}');
+  if player is null or not exists(select 1 from koki_sport.players where id=player and club_id=club) then perform koki_sport.deny(); end if;
+  if coalesce(v->>'period','') !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' then raise exception 'Période invalide'; end if;
+  if koki_sport.basket_int(v,'paid',999999999)>koki_sport.basket_int(v,'amount',999999999) then raise exception 'Versement supérieur à la cotisation'; end if;
+  if koki_sport.basket_int(v,'amount',999999999)=0 then raise exception 'Montant invalide'; end if;
+  if exists(select 1 from koki_sport.academy_records r where r.club_id=club and r.kind='dues' and r.player_id=player and r.data->>'period'=v->>'period' and r.id is distinct from rid) then raise exception 'Cotisation déjà créée pour cette période'; end if;
+ elsif v_kind='finance' then
   perform koki_sport.keys(v,'{label,type,amount,date,status}');
-  if coalesce(v->>'type','') not in ('recette','dépense','cotisation') or coalesce(v->>'status','') not in ('prévu','payé') then raise exception 'Écriture invalide'; end if;
+  if coalesce(v->>'type','') not in ('recette','dépense') or coalesce(v->>'status','') not in ('prévu','payé') then raise exception 'Écriture invalide'; end if;
   perform koki_sport.basket_int(v,'amount',999999999);
  elsif v_kind='inventory' then
   perform koki_sport.keys(v,'{label,quantity,condition,date}');
@@ -313,21 +321,21 @@ begin
   if player is null or not exists(select 1 from koki_sport.players where id=player and club_id=club and categorie_id=cat) then perform koki_sport.deny(); end if;
   if coalesce(v->>'status','') not in ('disponible','indisponible','à confirmer') then raise exception 'Disponibilité invalide'; end if;
  end if;
- if v_kind<>'availability' and (coalesce(length(btrim(v->>'label')),0)=0 or length(v->>'label')>120) then raise exception 'Libellé invalide'; end if;
+ if v_kind in ('finance','inventory') and (coalesce(length(btrim(v->>'label')),0)=0 or length(v->>'label')>120) then raise exception 'Libellé invalide'; end if;
  if coalesce(v->>'date','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then raise exception 'Date invalide'; end if;
  perform (v->>'date')::date;
  if coalesce(v->>'fin','')<>'' then
   if (v->>'fin')::date < (v->>'date')::date then raise exception 'Date de fin invalide'; end if;
  end if;
  if rid is null then
-  insert into koki_sport.basket_records(club_id,categorie_id,player_id,kind,data) values(club,cat,player,v_kind,v) returning * into rec;
+  insert into koki_sport.academy_records(club_id,categorie_id,player_id,kind,data) values(club,cat,player,v_kind,v) returning * into rec;
  else
-  update koki_sport.basket_records set data=v,player_id=player,revision=revision+1,updated_at=now() where id=rid returning * into rec;
+  update koki_sport.academy_records set data=v,player_id=player,revision=revision+1,updated_at=now() where id=rid returning * into rec;
  end if;
  return to_jsonb(rec);
 end $$;
-revoke all on function public.koki_basket_ops(text,jsonb) from public,anon,authenticated;
-grant execute on function public.koki_basket_ops(text,jsonb) to authenticated;
+revoke all on function public.koki_academy_ops(text,jsonb) from public,anon,authenticated;
+grant execute on function public.koki_academy_ops(text,jsonb) to authenticated;
 revoke all on function koki_sport.basket_int(jsonb,text,integer),koki_sport.basket_points(jsonb),koki_sport.basket_standings(uuid) from public,anon,authenticated;
 revoke all on function public.koki_basket(text,jsonb) from public,anon,authenticated;
 grant execute on function public.koki_basket(text,jsonb) to anon,authenticated;
