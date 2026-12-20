@@ -18,6 +18,8 @@ test('basket : migration et parcours isolés',async()=>{
  create table koki_sport.matches(id uuid primary key,club_id uuid,categorie_id uuid,competition_id uuid,
  home_team_id uuid,away_team_id uuid,score_home integer,score_away integer,statut text,date_match timestamptz);
  create table koki_sport.players(id uuid primary key,club_id uuid,categorie_id uuid,prenom text,nom text);
+ create table koki_sport.player_consents(player_id uuid primary key,statut text,stats boolean,nom_public text);
+ create function koki_sport.public_name(uuid) returns text language sql as $$ select 'T. Joueur'::text $$;
  create function koki_sport.deny() returns void language plpgsql as $$ begin raise exception 'Accès refusé'; end $$;
  create function koki_sport.actor() returns void language plpgsql as $$ begin
   if current_setting('test.permission',true)='deny' then raise exception 'Accès refusé'; end if; end $$;
@@ -55,6 +57,9 @@ test('basket : migration et parcours isolés',async()=>{
  await basket('play_delete',{match_id:match,id:play.id});
  const pub=await basket('public',{club_id:club});assert.equal(pub.games[0].score_home,75);assert.equal(pub.standings[comp][0].points,2);
  assert.equal(JSON.stringify(pub).includes(player),false);
+ assert.equal(pub.leaders.length,0);
+ await db.exec(`insert into koki_sport.player_consents values('${player}','actif',true,'initiales')`);
+ const visible=await basket('public',{club_id:club});assert.equal(visible.leaders[0].points,13);
  const base={club_id:club,kind:'finance'};
  const entry=await ops('save',{...base,data:{label:'Cotisation',type:'cotisation',amount:5000,date:'2026-12-20',status:'payé'}});
  assert.equal((await ops('list',base)).length,1);
