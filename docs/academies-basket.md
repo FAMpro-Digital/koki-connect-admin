@@ -9,7 +9,7 @@ La proposition `supabase/proposals/academies-basket.sql` étend le schéma exist
 - Les statistiques individuelles comprennent tirs à deux et trois points, lancers francs, rebonds, passes, interceptions, contres, pertes, fautes et temps de jeu. Les statistiques cumulées portent sur les matchs terminés de la catégorie.
 - Le journal des actions est saisi séparément de la feuille de score et des statistiques. Les exports CSV sont générés sur le poste de l'utilisateur.
 - Les règles de points et de durée sont configurables par compétition. Le classement utilise les matchs terminés et départage les équipes à égalité par confrontations directes, différence de points et points marqués. Vérifier les règles propres à chaque championnat.
-- Le responsable dispose du registre financier en FCFA et de l'inventaire. Les entraîneurs autorisés peuvent renseigner la disponibilité des joueurs de leurs catégories. Aucun diagnostic médical n'est enregistré.
+- Le responsable des académies de football et de basket dispose du registre financier en FCFA, des cotisations mensuelles par joueur et de l'inventaire. Les versements de cotisations sont inclus dans le solde financier. Les paiements partiels sont suivis. Les entraîneurs autorisés peuvent renseigner la disponibilité des joueurs de leurs catégories. Aucun diagnostic médical n'est enregistré.
 - Les visiteurs voient les scores et classements des académies actives. Leurs écrans de scores sont actualisés toutes les 20 secondes lorsque la page est visible et connectée.
 
 ## Vérification et mise en service
