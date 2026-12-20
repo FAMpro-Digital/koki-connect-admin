@@ -111,7 +111,16 @@ begin
   club:=koki_sport.u(input,'club_id');
   select * into c from koki_sport.clubs where id=club and statut='Actif' and discipline='Basket-ball';
   if c.id is null then return '{}'::jsonb; end if;
-  return jsonb_build_object('games',coalesce((select jsonb_agg(jsonb_build_object('match_id',m2.id,'periods',g2.periods,
+  return jsonb_build_object('leaders',case when command='public' then coalesce((
+   select jsonb_agg(jsonb_build_object('nom',z.nom,'matchs',z.matchs,'points',z.points,'rebonds',z.rebonds,'passes',z.passes) order by z.points desc,z.nom)
+   from (select koki_sport.public_name(s.player_id) nom,count(*)::int matchs,sum(koki_sport.basket_points(s.stats))::int points,
+     sum(koki_sport.basket_int(s.stats,'off_reb')+koki_sport.basket_int(s.stats,'def_reb'))::int rebonds,
+     sum(koki_sport.basket_int(s.stats,'assists'))::int passes
+    from koki_sport.basket_stats s join koki_sport.matches mt on mt.id=s.match_id
+    join koki_sport.player_consents pc on pc.player_id=s.player_id and pc.statut='actif' and pc.stats and pc.nom_public<>'aucun'
+    where mt.club_id=club and mt.statut='Terminé' and koki_sport.public_name(s.player_id) is not null
+    group by s.player_id order by points desc limit 10) z),'[]'::jsonb) else '[]'::jsonb end,
+   'games',coalesce((select jsonb_agg(jsonb_build_object('match_id',m2.id,'periods',g2.periods,
    'current_period',g2.current_period,'clock_seconds',g2.clock_seconds,'possession',g2.possession,'forfeit',g2.forfeit,'score_home',m2.score_home,'score_away',m2.score_away,'statut',m2.statut) order by m2.date_match desc)
    from koki_sport.basket_games g2 join koki_sport.matches m2 on m2.id=g2.match_id where m2.club_id=club and m2.statut<>'Annulé'),'[]'::jsonb),'standings',case when command='public' then coalesce((select jsonb_object_agg(c2.id::text,koki_sport.basket_standings(c2.id)) from koki_sport.competitions c2 where c2.club_id=club and c2.statut<>'archivée'),'{}'::jsonb) else '{}'::jsonb end);
  end if;
